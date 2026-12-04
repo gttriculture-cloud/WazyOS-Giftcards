@@ -64,7 +64,7 @@ import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,updateDoc,delet
 const app=initializeApp({apiKey:"AIzaSyDRUjvT-8sIQ3FmdNtfOSEy9SKTjX289kk",authDomain:"wazyos-giftcard.firebaseapp.com",projectId:"wazyos-giftcard",storageBucket:"wazyos-giftcard.firebasestorage.app",messagingSenderId:"179302001433",appId:"1:179302001433:web:7efb148404c2863cc0f388"});
 const auth=getAuth(app), db=getFirestore(app);
 const ADMIN_EMAIL='waz.shakeer1@gmail.com';
-const DEF={rate:210,about:'About WazyOS Giftcards. (Add your company story here.)',contact:'Email: (add email)\nPhone: (add phone)\nAddress: Georgetown, Guyana',terms:'Terms of Service. (Add your terms here.)'};
+const DEF={rate:210,about:'About WazyOS Giftcards. (Add your company story here.)',contact:'Email: (add email)\nPhone: (add phone)\nAddress: Georgetown, Guyana',terms:'Terms of Service. (Add your terms here.)\n\nNo-Refund Policy: Gift card codes are sensitive and can be redeemed immediately. All sales are final. Orders cannot be refunded, and chargebacks or payment disputes after a code has been delivered are not permitted.'};
 let user=null,profile=null,cards=[],site={...DEF},tab='cards',draft=null,pay='mmg';
 const $=s=>document.querySelector(s), A=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -86,28 +86,34 @@ onAuthStateChanged(auth,async u=>{
 function nav(){
  $('#nav').innerHTML=`<a onclick="go('home')">Home</a><a onclick="go('about')">About</a><a onclick="go('contact')">Contact</a>
  ${isAdmin()?`<a onclick="go('admin')"><b>Admin</b></a>`:''}
- ${user?`<a class="mut">${esc(user.email)}</a><a onclick="logout()">Sign out</a>`:`<a onclick="go('login')"><b>Sign in</b></a>`}`;
+ ${user?`<a class="mut">${esc(user.email)}</a><a onclick="logout()">Sign out</a>`:`<a onclick="go('login')"><b>Sign in / Create account</b></a>`}`;
 }
 window.logout=()=>signOut(auth).then(()=>go('home'));
 
 /* ---------- pages ---------- */
+const newRef=()=>{const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return 'WZ-'+[...crypto.getRandomValues(new Uint8Array(6))].map(n=>a[n%a.length]).join('')};
 const imgOf=c=>c.img?`<img src="${esc(c.img)}" alt="" referrerpolicy="no-referrer">`:esc((c.name||'?')[0].toUpperCase());
 function home(){
- A.innerHTML=`<div class="hero"><h1>Gift cards,<br>made simple.</h1><p class="mut" style="max-width:480px">Choose a card, pick an amount and pay in GYD with MMG. Fast, secure and easy.</p></div>
+ A.innerHTML=`<div class="hero"><h1>Gift cards,<br>made simple.</h1><p class="mut" style="max-width:480px">Choose a card, pick an amount and pay in GYD with MMG. Simple, secure and local.</p></div>
  <div class="grid">${cards.map(c=>`<div class="card" onclick="go('card-${c.id}')"><div class="img">${imgOf(c)}</div><div class="t"><b>${esc(c.name)}</b><span class="mut">From $${Math.min(...(c.tiers||[{usd:0}]).map(t=>t.usd))} USD</span></div></div>`).join('')||'<p class="mut">No gift cards available yet.</p>'}</div>
- <div class="feats"><div class="box"><b>Instant delivery</b><p class="mut">Codes sent after payment is confirmed.</p></div><div class="box"><b>Pay locally</b><p class="mut">MMG in GYD. Cards via Stripe soon.</p></div><div class="box"><b>Trusted</b><p class="mut">Your account, your orders, all in one place.</p></div></div>`;
+ <div class="feats"><div class="box"><b>Pay locally</b><p class="mut">MMG in GYD. Cards via Stripe soon.</p></div><div class="box"><b>Trusted</b><p class="mut">Your account, your orders, all in one place.</p></div></div>`;
 }
 const text=(t,k)=>{A.innerHTML=`<h2>${t}</h2><div class="pre mut">${esc(site[k])}</div>`};
 
+let lmode='in';
+const friendly=e=>({'auth/invalid-email':'Please enter a valid email address.','auth/email-already-in-use':'An account with this email already exists. Try signing in.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-credential':'Incorrect email or password.','auth/popup-closed-by-user':'Sign-in was cancelled.'}[e.code]||e.message);
 function login(){
- A.innerHTML=`<div class="box" style="max-width:420px;margin:auto"><h2>Sign in</h2>
- <label class="l">Email</label><input id="em" type="email"><label class="l">Password</label><input id="pw" type="password">
- <button id="si" style="width:100%">Sign in</button><button id="su" class="alt" style="width:100%;margin-top:10px">Create account</button>
- <p class="mut" style="text-align:center;margin:14px 0">or</p><button id="gg" class="alt" style="width:100%">Continue with Google</button></div>`;
+ const up=lmode==='up';
+ A.innerHTML=`<div class="box" style="max-width:420px;margin:auto"><h2>${up?'Create account':'Sign in'}</h2>
+ <label class="l">Email</label><input id="em" type="email" autocomplete="email"><label class="l">Password</label><input id="pw" type="password" autocomplete="${up?'new-password':'current-password'}">
+ <button id="go1" style="width:100%">${up?'Create account':'Sign in'}</button>
+ <p class="mut" style="text-align:center;margin:14px 0">${up?'Already have an account?':'New here?'} <a href="#login" id="tg" style="font-weight:600">${up?'Sign in':'Create account'}</a></p>
+ <button id="gg" class="alt" style="width:100%">Continue with Google</button></div>`;
  const done=()=>go('home');
- $('#si').onclick=()=>signInWithEmailAndPassword(auth,$('#em').value,$('#pw').value).then(done).catch(err);
- $('#su').onclick=()=>createUserWithEmailAndPassword(auth,$('#em').value,$('#pw').value).then(done).catch(err);
- $('#gg').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).then(done).catch(err);
+ $('#tg').onclick=e=>{e.preventDefault();lmode=up?'in':'up';login()};
+ $('#go1').onclick=()=>{const e=$('#em').value.trim(),p=$('#pw').value;if(!e||!p)return alert('Please enter your email and password.');
+  (up?createUserWithEmailAndPassword:signInWithEmailAndPassword)(auth,e,p).then(done).catch(x=>alert(friendly(x)))};
+ $('#gg').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).then(done).catch(x=>alert(friendly(x)));
 }
 
 function cardPage(id){
@@ -117,12 +123,12 @@ function cardPage(id){
  ${profile?.banned?'<div class="warn">This account has been suspended and cannot place orders.</div>':''}
  <label class="l">Gift card amount</label><select id="tier">${T.map((t,i)=>`<option value="${i}">$${t.usd} USD gift card</option>`).join('')}</select>
  <div class="price" id="price"></div>
- <label class="l">Full Name</label><input id="fn"><label class="l">Address</label><input id="ad"><label class="l">Postal Code</label><input id="pc" value="00000">
+ <label class="l">Full Name</label><input id="fn"><label class="l">Address</label><input id="ad"><label class="l">Postal Code</label><input id="pc" value="00000"><label class="l">Phone Number</label><input id="ph" type="tel" placeholder="e.g. 592-600-0000">
  <label class="l">Payment</label>
  <label class="pay"><input type="radio" name="pm" value="mmg" checked>MMG (GYD)</label>
  <label class="pay"><input type="radio" name="pm" value="stripe">Debit / Credit card via Stripe (USD) <span class="badge" style="margin-left:8px">coming soon</span></label>
  <div id="mmg"><label class="l">MMG Transaction Number</label><input id="tx"></div>
- <label style="display:flex;align-items:center;margin:8px 0 18px"><input type="checkbox" id="tc"><span>I agree to the <a href="#terms" target="_blank">Terms of Service</a></span></label>
+ <label style="display:flex;align-items:flex-start;margin:8px 0 18px;font-size:14px"><input type="checkbox" id="tc" style="margin-top:5px"><span>I agree to the <a href="#terms" target="_blank">Terms of Service</a>, <b>including the No-Refund Policy</b>. Gift card codes are sensitive and may be redeemed right away, so all sales are final and cannot be refunded or charged back.</span></label>
  <button id="buy" style="width:100%"></button></div></div>`;
  const upd=()=>{const t=T[$('#tier').value];if(!t)return;
   $('#price').textContent=pay==='mmg'?`GYD ${fmt(t.gyd)}`:`≈ US$${fmt(t.gyd/site.rate)} (quoted at ${site.rate} GYD/USD)`;
@@ -133,10 +139,10 @@ function cardPage(id){
  $('#buy').onclick=async()=>{
   if(!user){alert('Please sign in to buy.');return go('login')}
   if(profile?.banned)return alert('Your account is suspended.');
-  const t=T[$('#tier').value],o={uid:user.uid,email:user.email,cardId:c.id,card:c.name,usd:t.usd,gyd:t.gyd,currency:'GYD',method:'MMG',tx:$('#tx').value.trim(),name:$('#fn').value.trim(),address:$('#ad').value.trim(),postal:$('#pc').value.trim()||'00000',agreed:true,status:'pending',at:serverTimestamp()};
-  if(!o.name||!o.address||!o.tx)return alert('Please fill in your name, address and MMG transaction number.');
+  const t=T[$('#tier').value],ref=newRef(),o={ref,phone:$('#ph').value.trim(),uid:user.uid,email:user.email,cardId:c.id,card:c.name,usd:t.usd,gyd:t.gyd,currency:'GYD',method:'MMG',tx:$('#tx').value.trim(),name:$('#fn').value.trim(),address:$('#ad').value.trim(),postal:$('#pc').value.trim()||'00000',agreed:true,status:'pending',at:serverTimestamp()};
+  if(!o.name||!o.address||!o.phone||!o.tx)return alert('Please fill in your name, address, phone number and MMG transaction number.');
   if(!$('#tc').checked)return alert('You must agree to the Terms of Service.');
-  try{await addDoc(collection(db,'orders'),o);A.innerHTML=`<div class="box ok"><h2>Order received ✓</h2><p>${esc(c.name)} · $${t.usd} USD · GYD ${fmt(t.gyd)}</p><p class="mut">We’ll verify MMG transaction ${esc(o.tx)} shortly.</p><button onclick="go('home')">Back to home</button></div>`}catch(e){err(e)}
+  try{await addDoc(collection(db,'orders'),o);A.innerHTML=`<div class="box ok"><h2>Order received ✓</h2><p>${esc(c.name)} · $${t.usd} USD · GYD ${fmt(t.gyd)}</p><p>Your order ID: <b style="font-size:22px">${ref}</b></p><p class="mut">Please keep this ID. We verify MMG payments and send gift card codes by email manually, so delivery is not instant.</p><button onclick="go('home')">Back to home</button></div>`}catch(e){err(e)}
  };
 }
 
@@ -144,6 +150,15 @@ function cardPage(id){
 const driveFix=u=>{const m=u.match(/drive\.google\.com.*?(?:\/d\/|[?&]id=)([\w-]+)/);return m?`https://lh3.googleusercontent.com/d/${m[1]}`:u};
 const shrink=f=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,640/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);r(cv.toDataURL('image/jpeg',.82))};im.src=fr.result};fr.readAsDataURL(f)});
 
+const when=o=>o.at?.toDate?o.at.toDate().toLocaleString():'';
+const ST={pending:['Pending','#fff3a8','#000'],completed:['Completed','#b9f0c6','#000'],archived:['Archived','#bdbdbd','#000'],failed:['Failed','#e5484d','#fff']};
+let ost='pending';Object.defineProperty(window,'ost',{get:()=>ost,set:v=>ost=v});
+const stTag=o=>{const s=ST[o.status||'pending'];return `<span class="badge" style="background:${s[1]};color:${s[2]};border-color:transparent">${s[0]}</span>`};
+const acts=o=>{const b=(l,st,i)=>`<button class="sm" style="background:${ST[i][1]};color:${ST[i][2]};border-color:transparent" onclick="setSt('${o.id}','${st}')">${l}</button>`,s=o.status||'pending';
+ if(s==='completed')return b('Completed ✓','pending','completed')+' '+b('Archive','archived','archived');
+ if(s==='archived')return stTag(o)+' '+b('Restore','completed','completed');
+ if(s==='failed')return stTag(o)+' '+b('Reopen','pending','pending');
+ return b('Pending: mark paid','completed','pending')+' '+b('Fail','failed','failed')};
 async function admin(){
  if(!isAdmin()){A.innerHTML=`<div class="box">Admin access only. Sign in with the admin Google account.</div>`;return}
  A.innerHTML=`<h2>Admin</h2><div class="tabs">${['cards','users','orders','settings'].map(t=>`<button class="alt ${tab===t?'on':''}" onclick="tab='${t}';route()">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div><div id="tb">Loading…</div>`;
@@ -151,11 +166,12 @@ async function admin(){
  if(tab==='cards'){
   B.innerHTML=`<button onclick="go('edit-new')">+ Add gift card</button>`+cards.map(c=>`<div class="row"><b>${esc(c.name)}</b><span class="mut">${(c.tiers||[]).map(t=>`$${t.usd}→GYD ${fmt(t.gyd)}`).join(' · ')}</span><span><button class="sm alt" onclick="go('edit-${c.id}')">Edit</button> <button class="sm alt" onclick="delCard('${c.id}')">Delete</button></span></div>`).join('');
  }else if(tab==='users'){
-  const us=(await getDocs(collection(db,'users'))).docs.map(d=>({id:d.id,...d.data()}));
-  B.innerHTML=us.map(u=>`<div class="row"><span>${esc(u.email)} ${u.banned?'<span class="badge">banned</span>':''}</span><button class="sm alt" onclick="ban('${u.id}',${!u.banned})">${u.banned?'Unban':'Ban'}</button></div>`).join('')||'<p class="mut">No users.</p>';
+  const [us,os]=(await Promise.all([getDocs(collection(db,'users')),getDocs(query(collection(db,'orders'),orderBy('at','desc')))])).map(s=>s.docs.map(d=>({id:d.id,...d.data()})));
+  B.innerHTML=us.map(u=>{const m=os.filter(o=>o.uid===u.id);return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>${esc(u.email)} ${u.banned?'<span class="badge">banned</span>':''}</span><button class="sm alt" onclick="ban('${u.id}',${!u.banned})">${u.banned?'Unban':'Ban'}</button></div>
+  <details style="margin-top:8px"><summary class="mut" style="cursor:pointer">Purchase history (${m.length})</summary>${m.map(o=>`<div class="row"><span><b>${esc(o.ref||o.id)}</b> · ${esc(o.card)} $${o.usd} · GYD ${fmt(o.gyd)}</span><span class="mut">${when(o)} · MMG #${esc(o.tx)}</span>${stTag(o)}</div>`).join('')||'<p class="mut">No purchases yet.</p>'}</details></div>`}).join('')||'<p class="mut">No users.</p>';
  }else if(tab==='orders'){
-  const os=(await getDocs(query(collection(db,'orders'),orderBy('at','desc')))).docs.map(d=>({id:d.id,...d.data()}));
-  B.innerHTML=os.map(o=>`<div class="row"><span><b>${esc(o.card)}</b> $${o.usd} · GYD ${fmt(o.gyd)}</span><span class="mut">${esc(o.name)}, ${esc(o.address)} ${esc(o.postal)} · ${esc(o.email)}</span><span>MMG #${esc(o.tx)} <button class="sm alt" onclick="setSt('${o.id}','${o.status==='pending'?'completed':'pending'}')">${esc(o.status)}</button></span></div>`).join('')||'<p class="mut">No orders yet.</p>';
+  const os=(await getDocs(query(collection(db,'orders'),orderBy('at','desc')))).docs.map(d=>({id:d.id,...d.data()})),st=o=>o.status||'pending',list=os.filter(o=>st(o)===ost);
+  B.innerHTML=`<div class="tabs">${Object.keys(ST).map(k=>`<button class="sm alt ${ost===k?'on':''}" onclick="ost='${k}';route()">${ST[k][0]} (${os.filter(o=>st(o)===k).length})</button>`).join('')}</div>`+(list.map(o=>`<div class="row"><span><b>${esc(o.ref||o.id)}</b> · ${esc(o.card)} $${o.usd} · GYD ${fmt(o.gyd)}</span><span class="mut">${esc(o.name)} · ${esc(o.phone||'no phone')} · ${esc(o.address)} ${esc(o.postal)} · ${esc(o.email)} · ${when(o)}</span><span>MMG #${esc(o.tx)}</span><span>${acts(o)}</span></div>`).join('')||'<p class="mut">Nothing here.</p>');
  }else{
   B.innerHTML=`<div class="box" style="max-width:560px"><label class="l">GYD per 1 USD</label><input id="rt" type="number" step="0.01" value="${site.rate}">
   <label class="l">About</label><textarea id="ab" rows="4">${esc(site.about)}</textarea><label class="l">Contact</label><textarea id="ct" rows="4">${esc(site.contact)}</textarea><label class="l">Terms of Service</label><textarea id="tm" rows="6">${esc(site.terms)}</textarea><button id="ss">Save settings</button></div>`;
@@ -166,7 +182,7 @@ window.tab=tab;Object.defineProperty(window,'tab',{get:()=>tab,set:v=>tab=v});
 window.route=()=>route();
 window.delCard=async id=>{if(confirm('Delete this gift card?')){try{await deleteDoc(doc(db,'giftcards',id));await load();admin()}catch(e){err(e)}}};
 window.ban=async(id,b)=>{try{await updateDoc(doc(db,'users',id),{banned:b});admin()}catch(e){err(e)}};
-window.setSt=async(id,s)=>{try{await updateDoc(doc(db,'orders',id),{status:s});admin()}catch(e){err(e)}};
+window.setSt=async(id,s)=>{if(!confirm('Change this order to '+s+'?'))return;try{await updateDoc(doc(db,'orders',id),{status:s});admin()}catch(e){err(e)}};
 
 function edit(id){
  if(!isAdmin())return go('admin');
